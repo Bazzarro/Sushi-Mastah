@@ -8,6 +8,7 @@ public class PlayerInteractor : MonoBehaviour
     private readonly Collider[] nearby = new Collider[32];
     private PlayerInventory inventory;
     private IInteractable current;
+    private MonoBehaviour currentBehaviour;
 
     public string CurrentPrompt => current != null ? current.GetPrompt(inventory) : string.Empty;
     public bool HasTarget => current != null;
@@ -19,20 +20,49 @@ public class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
-        current = FindClosestInteractable();
+        current = FindClosestInteractable(out currentBehaviour);
 
         if (Input.GetKeyDown(KeyCode.Q))
             inventory.DiscardLast();
 
-        if (current != null && Input.GetKeyDown(KeyCode.E))
-            current.Interact(inventory);
+        if (current == null || !Input.GetKeyDown(KeyCode.E))
+            return;
+
+        string promptBeforeInteraction = current.GetPrompt(inventory);
+        current.Interact(inventory);
+        TryFocusCamera(promptBeforeInteraction, currentBehaviour);
     }
 
-    private IInteractable FindClosestInteractable()
+    private void TryFocusCamera(string prompt, MonoBehaviour behaviour)
+    {
+        if (behaviour == null || string.IsNullOrEmpty(prompt) || !prompt.StartsWith("E -"))
+            return;
+
+        float focusDuration;
+        if (behaviour is CuttingStation)
+            focusDuration = 1.0f;
+        else if (behaviour is RiceCookerStation)
+            focusDuration = 1.0f;
+        else if (behaviour is AssemblyStation)
+            focusDuration = 1.15f;
+        else
+            return;
+
+        Camera camera = Camera.main;
+        if (camera == null)
+            return;
+
+        TopDownCameraFollow follow = camera.GetComponent<TopDownCameraFollow>();
+        if (follow != null)
+            follow.FocusOnStation(behaviour.transform, focusDuration);
+    }
+
+    private IInteractable FindClosestInteractable(out MonoBehaviour bestBehaviour)
     {
         int count = Physics.OverlapSphereNonAlloc(transform.position, interactionRadius, nearby);
         float bestDistance = float.MaxValue;
         IInteractable best = null;
+        bestBehaviour = null;
 
         for (int i = 0; i < count; i++)
         {
@@ -48,6 +78,7 @@ public class PlayerInteractor : MonoBehaviour
 
                 bestDistance = distance;
                 best = interactable;
+                bestBehaviour = behaviour;
             }
         }
 
