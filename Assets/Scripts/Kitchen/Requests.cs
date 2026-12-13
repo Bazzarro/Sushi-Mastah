@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -6,13 +7,34 @@ using UnityEngine.UI;
 
 // Shows a "New Order" announcement on the left of the screen every orderInterval seconds
 // and keeps a running "Current Orders" list underneath the inventory panel.
+// Each new order also spawns a customer model on the left side of the kitchen. Rolls made at the
+// Assembly Counter go into "Ready to serve"; walk up to the customer and press E to hand it over.
 // Creates itself automatically in any scene that has a PlayerMovement, same as the prep stations.
 public class Requests : MonoBehaviour
 {
     [SerializeField] private float orderInterval = 20f;
+    [SerializeField] private int fasterOrdersScore = 200;      // score above this: orders every fasterOrderInterval
+    [SerializeField] private float fasterOrderInterval = 15f;
+    [SerializeField] private int fastestOrdersScore = 300;     // score above this: orders every fastestOrderInterval
+    [SerializeField] private float fastestOrderInterval = 10f;
     [SerializeField] private float firstOrderDelay = 5f;
     [SerializeField] private float announcementDuration = 4f;
-    [SerializeField] private int maxOrders = 8; // 0 = no limit
+    [SerializeField] private int maxOrders = 4; // 0 = no limit
+
+    [Header("Score")]
+    [SerializeField] private int startingScore = 100;
+    [SerializeField] private float fastServeSeconds = 30f;  // served within this: +fastServePoints
+    [SerializeField] private float patienceSeconds = 40f;   // served within this: +slowServePoints, after this the customer leaves
+    [SerializeField] private int fastServePoints = 25;
+    [SerializeField] private int slowServePoints = 10;
+    [SerializeField] private int customerLeftPenalty = 25;
+    [SerializeField] private float scoreChangeDisplaySeconds = 2f; // how long "+25" / "-25" shows next to the score
+
+    [Header("Customers (world space)")]
+    [SerializeField] private Vector3 customerAreaStart = new Vector3(3.5f, 0f, 1.6f); // first customer spot
+    [SerializeField] private Vector3 customerSpacing = new Vector3(0f, 0f, -1.0f);     // gap between customers
+    [SerializeField] private float customerFacingYaw = 270f;                            // 270 = facing -X, toward the kitchen
+    [SerializeField] private float customerScale = 1f;
 
     private static readonly string[] RollNames = { "Shrimp Roll", "Salmon Roll", "Tuna Roll" };
 
@@ -24,11 +46,23 @@ public class Requests : MonoBehaviour
         "Xavier", "Evelyn", "Asher", "Camille", "Simon", "Tessa", "Roman", "Hazel", "Felix", "Cora"
     };
 
-    public struct Order
+    // Model files (without .fbx). Loaded from Assets/Resources/Customers/ if you put them there,
+    // otherwise (in the Editor only) straight from Assets/Models/.
+    private static readonly string[] CustomerModels =
+    {
+        "character-female-b", "character-female-c", "character-male-d", "character-male-e"
+    };
+    private const string ResourcesFolder = "Customers";
+    private const string EditorModelsFolder = "Assets/Models";
+
+    // A class (not a struct) so the customer in the world and the list share the same order.
+    public class Order
     {
         public string roll;
         public string customer;
         public float startTime;
+        public int slot = -1;
+        public GameObject customerObject;
 
         public Order(string roll, string customer, float startTime)
         {
@@ -37,6 +71,8 @@ public class Requests : MonoBehaviour
             this.startTime = startTime;
         }
 
+        public float Elapsed => Time.time - startTime;
+
         // Whole seconds this order has been waiting.
         public int SecondsWaiting => Mathf.FloorToInt(Time.time - startTime);
 
@@ -44,9 +80,17 @@ public class Requests : MonoBehaviour
     }
 
     private readonly List<Order> currentOrders = new List<Order>();
+    private readonly List<string> preparedRolls = new List<string>();
+    private readonly List<bool> slotTaken = new List<bool>();
     private float nextOrderTimer;
     private float announcementTimer;
     private int lastTotalSeconds = -1;
+    private int score;
+    private int lastScoreChange;
+    private float scoreChangeTimer;
+
+    private const string ScoreUpColor = "#40FF60";
+    private const string ScoreDownColor = TimerColor;
 
     private const string TimerColor = "#FF4040";
 
@@ -55,6 +99,7 @@ public class Requests : MonoBehaviour
     private Text ordersText;
 
     public IReadOnlyList<Order> CurrentOrders => currentOrders;
+    public int Score => score;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void CreateForScene()
@@ -71,6 +116,7 @@ public class Requests : MonoBehaviour
     private void Awake()
     {
         Build();
+        score = startingScore;
         nextOrderTimer = firstOrderDelay;
         announcementPanel.SetActive(false);
         RefreshOrdersText();
@@ -78,10 +124,15 @@ public class Requests : MonoBehaviour
 
     private void Update()
     {
+        // A higher score makes orders come in faster. If the interval just got shorter,
+        // don't make the player wait out the old, longer countdown.
+        float interval = CurrentOrderInterval();
+        nextOrderTimer = Mathf.Min(nextOrderTimer, interval);
+
         nextOrderTimer -= Time.deltaTime;
         if (nextOrderTimer <= 0f)
         {
-            nextOrderTimer += Mathf.Max(0.1f, orderInterval);
+            nextOrderTimer += interval;
             AddRandomOrder();
         }
 
@@ -90,6 +141,26 @@ public class Requests : MonoBehaviour
             announcementTimer -= Time.deltaTime;
             if (announcementTimer <= 0f)
                 announcementPanel.SetActive(false);
+        }
+
+        // Customers who waited too long leave, and the score drops.
+        for (int i = currentOrders.Count - 1; i >= 0; i--)
+        {
+            Order order = currentOrders[i];
+            if (order.Elapsed > patienceSeconds)
+            {
+                AddScore(-customerLeftPenalty);
+                RemoveOrder(order);
+                ShowAnnouncement($"{order.customer} left! -{customerLeftPenalty}");
+            }
+        }
+
+        // Hide the "+25" / "-25" after a moment.
+        if (scoreChangeTimer > 0f)
+        {
+            scoreChangeTimer -= Time.deltaTime;
+            if (scoreChangeTimer <= 0f)
+                RefreshOrdersText();
         }
 
         // Keep the waiting timers live. Only rebuild the text when a displayed second changes.
@@ -114,6 +185,7 @@ public class Requests : MonoBehaviour
         Order order = new Order(roll, customer, Time.time);
 
         currentOrders.Add(order);
+        SpawnCustomer(order);
         ShowAnnouncement($"New Order: {order}");
         RefreshOrdersText();
     }
@@ -135,10 +207,230 @@ public class Requests : MonoBehaviour
             return false;
         }
 
-        customer = currentOrders[index].customer;
-        currentOrders.RemoveAt(index);
-        RefreshOrdersText();
+        Order order = currentOrders[index];
+        customer = order.customer;
+        RemoveOrder(order);
         return true;
+    }
+
+    private float CurrentOrderInterval()
+    {
+        float interval = orderInterval;
+        if (score > fastestOrdersScore)
+            interval = fastestOrderInterval;
+        else if (score > fasterOrdersScore)
+            interval = fasterOrderInterval;
+
+        return Mathf.Max(0.1f, interval);
+    }
+
+    private void AddScore(int change)
+    {
+        if (change == 0)
+            return;
+
+        score += change;
+        lastScoreChange = change;
+        scoreChangeTimer = scoreChangeDisplaySeconds;
+        RefreshOrdersText();
+    }
+
+    // Called by AssemblyStation when a roll is made. Accepts "salmon roll" or "Salmon Roll".
+    public void AddPreparedRoll(string rollName)
+    {
+        preparedRolls.Add(NormalizeRollName(rollName));
+        RefreshOrdersText();
+    }
+
+    public bool HasPreparedRoll(string rollName)
+    {
+        return FindPreparedRoll(rollName) >= 0;
+    }
+
+    // Hands a prepared roll to this order's customer. Returns false if that roll hasn't been made yet.
+    public bool TryServe(Order order)
+    {
+        if (order == null || !currentOrders.Contains(order))
+            return false;
+
+        int index = FindPreparedRoll(order.roll);
+        if (index < 0)
+            return false;
+
+        preparedRolls.RemoveAt(index);
+
+        float elapsed = order.Elapsed;
+        if (elapsed <= fastServeSeconds)
+            AddScore(fastServePoints);
+        else if (elapsed <= patienceSeconds)
+            AddScore(slowServePoints);
+
+        RemoveOrder(order);
+        return true;
+    }
+
+    private void RemoveOrder(Order order)
+    {
+        currentOrders.Remove(order);
+
+        if (order.slot >= 0 && order.slot < slotTaken.Count)
+            slotTaken[order.slot] = false;
+
+        if (order.customerObject != null)
+            Destroy(order.customerObject);
+
+        RefreshOrdersText();
+    }
+
+    private int FindPreparedRoll(string rollName)
+    {
+        return preparedRolls.FindIndex(r => string.Equals(r, rollName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string NormalizeRollName(string rollName)
+    {
+        foreach (string name in RollNames)
+        {
+            if (string.Equals(name, rollName, StringComparison.OrdinalIgnoreCase))
+                return name;
+        }
+        return rollName;
+    }
+
+    private void SpawnCustomer(Order order)
+    {
+        order.slot = TakeFreeSlot();
+        Vector3 position = customerAreaStart + customerSpacing * order.slot;
+        position.y = FindFloorHeight(position);
+
+        GameObject root = new GameObject($"Customer - {order.customer}");
+        root.transform.position = position;
+        root.transform.rotation = Quaternion.Euler(0f, customerFacingYaw, 0f);
+
+        GameObject model = CreateCustomerModel(root.transform);
+        model.transform.localScale *= customerScale;
+
+        // Size the collider and name label to whatever the model's real height turns out to be.
+        Bounds bounds = GetRendererBounds(root, position);
+        float height = Mathf.Max(0.5f, bounds.max.y - position.y);
+
+        CapsuleCollider collider = root.AddComponent<CapsuleCollider>();
+        collider.height = height;
+        collider.radius = Mathf.Clamp(height * 0.25f, 0.25f, 0.6f);
+        collider.center = new Vector3(0f, height * 0.5f, 0f);
+
+        CreateLabel(root.transform, $"{order.customer}\n{order.roll}", height + 0.35f);
+
+        Customer customer = root.AddComponent<Customer>();
+        customer.Init(this, order);
+
+        order.customerObject = root;
+        StartCoroutine(PopIn(root.transform));
+    }
+
+    private int TakeFreeSlot()
+    {
+        for (int i = 0; i < slotTaken.Count; i++)
+        {
+            if (!slotTaken[i])
+            {
+                slotTaken[i] = true;
+                return i;
+            }
+        }
+
+        slotTaken.Add(true);
+        return slotTaken.Count - 1;
+    }
+
+    private float FindFloorHeight(Vector3 position)
+    {
+        if (Physics.Raycast(position + Vector3.up * 20f, Vector3.down, out RaycastHit hit, 40f, ~0, QueryTriggerInteraction.Ignore))
+            return hit.point.y;
+
+        return customerAreaStart.y;
+    }
+
+    private GameObject CreateCustomerModel(Transform parent)
+    {
+        string modelName = CustomerModels[UnityEngine.Random.Range(0, CustomerModels.Length)];
+        GameObject prefab = LoadModel(modelName);
+
+        if (prefab != null)
+        {
+            GameObject model = Instantiate(prefab, parent, false);
+            model.name = modelName;
+            return model;
+        }
+
+        // Model not found: use a capsule so the game still works, and say why.
+        Debug.LogWarning($"customer model '{modelName}' not found. Put the .fbx files in Assets/Resources/{ResourcesFolder}/ (needed for builds). Using a placeholder capsule.");
+        GameObject placeholder = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        placeholder.name = "Placeholder Customer";
+        placeholder.transform.SetParent(parent, false);
+        placeholder.transform.localPosition = new Vector3(0f, 1f, 0f);
+        Destroy(placeholder.GetComponent<Collider>());
+        return placeholder;
+    }
+
+    private static GameObject LoadModel(string modelName)
+    {
+        GameObject prefab = Resources.Load<GameObject>($"{ResourcesFolder}/{modelName}");
+
+#if UNITY_EDITOR
+        if (prefab == null)
+            prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>($"{EditorModelsFolder}/{modelName}.fbx");
+#endif
+
+        return prefab;
+    }
+
+    private static Bounds GetRendererBounds(GameObject root, Vector3 fallbackCenter)
+    {
+        Renderer[] renderers = root.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+            return new Bounds(fallbackCenter + Vector3.up, new Vector3(0.6f, 2f, 0.6f));
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
+    }
+
+    private static void CreateLabel(Transform parent, string label, float height)
+    {
+        GameObject textObject = new GameObject("Label");
+        textObject.transform.SetParent(parent, false);
+        textObject.transform.localPosition = new Vector3(0f, height, 0f);
+        textObject.transform.rotation = Quaternion.Euler(20f, 0f, 0f); // same tilt as the station labels
+
+        TextMesh text = textObject.AddComponent<TextMesh>();
+        text.text = label;
+        text.anchor = TextAnchor.LowerCenter;
+        text.alignment = TextAlignment.Center;
+        text.fontSize = 40;
+        text.characterSize = 0.04f;
+        text.color = Color.white;
+    }
+
+    private static IEnumerator PopIn(Transform target)
+    {
+        const float duration = 0.25f;
+        float t = 0f;
+
+        while (t < duration)
+        {
+            if (target == null)
+                yield break;
+
+            t += Time.deltaTime;
+            float s = Mathf.SmoothStep(0f, 1f, t / duration);
+            target.localScale = Vector3.one * s;
+            yield return null;
+        }
+
+        if (target != null)
+            target.localScale = Vector3.one;
     }
 
     private void ShowAnnouncement(string message)
@@ -150,7 +442,14 @@ public class Requests : MonoBehaviour
 
     private void RefreshOrdersText()
     {
-        StringBuilder builder = new StringBuilder("Current Orders:");
+        StringBuilder builder = new StringBuilder($"<color=#FFFFFF>SCORE: {score}</color>");
+        if (scoreChangeTimer > 0f)
+        {
+            string color = lastScoreChange > 0 ? ScoreUpColor : ScoreDownColor;
+            string sign = lastScoreChange > 0 ? "+" : "";
+            builder.Append($"  <color={color}>{sign}{lastScoreChange}</color>");
+        }
+        builder.Append("\n\nCurrent Orders:");
         int totalSeconds = 0;
 
         if (currentOrders.Count == 0)
@@ -167,6 +466,12 @@ public class Requests : MonoBehaviour
                 builder.Append($"\n{i + 1}. {order} <color={TimerColor}>{seconds}s</color>");
             }
         }
+
+        builder.Append("\n\nReady to serve:");
+        if (preparedRolls.Count == 0)
+            builder.Append("\n- nothing yet");
+        else
+            builder.Append("\n- " + string.Join(", ", preparedRolls));
 
         ordersText.text = builder.ToString();
         lastTotalSeconds = totalSeconds;
@@ -195,7 +500,7 @@ public class Requests : MonoBehaviour
 
         int visibleLines = maxOrders > 0 ? maxOrders : 8;
         GameObject ordersPanel = CreatePanel("Current Orders Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
-        SetRect(ordersPanel.GetComponent<RectTransform>(), new Vector2(20f, -385f), new Vector2(500f, 70f + 30f * visibleLines));
+        SetRect(ordersPanel.GetComponent<RectTransform>(), new Vector2(20f, -385f), new Vector2(500f, 70f + 30f * visibleLines + 150f));
         ordersText = CreateText("Current Orders Text", ordersPanel.transform, font, 24, TextAnchor.UpperLeft, new Color(1f, 0.8f, 0.3f));
         ordersText.supportRichText = true; // needed for the red <color> timer text
         SetStretch(ordersText.rectTransform, 22f, 22f, 16f, 18f);

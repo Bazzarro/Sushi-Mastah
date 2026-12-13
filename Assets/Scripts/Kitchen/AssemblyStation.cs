@@ -20,6 +20,14 @@ public class AssemblyStation : MonoBehaviour, IInteractable
             return;
 
         ShowCompletedRoll(rollName);
+
+        // The finished roll waits in "Ready to serve" until it's handed to a customer.
+        Requests requests = FindAnyObjectByType<Requests>();
+        if (requests != null)
+        {
+            requests.AddPreparedRoll(rollName);
+            inventory.SetStatus($"made a {rollName}! hand it to a customer");
+        }
     }
 
     private void ShowCompletedRoll(string rollName)
