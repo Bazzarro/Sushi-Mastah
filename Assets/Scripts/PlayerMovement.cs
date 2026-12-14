@@ -3,40 +3,56 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerMovement : MonoBehaviour
 {
-    public float moveSpeed = 5f;
-    public float rotationSpeed = 10f;
-    public Animator animator;
+    [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float turnSpeed = 720f;
+    [SerializeField] private float gravity = -20f;
 
     private CharacterController controller;
+    private Animator animator;
+    private float verticalVelocity;
 
-    private void Start()
+    private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
+
+    private void Awake()
     {
         controller = GetComponent<CharacterController>();
-
-        // grab the model animator automatically if it was not assigned in the inspector
-        if (animator == null)
-            animator = GetComponentInChildren<Animator>();
+        animator = GetComponentInChildren<Animator>();
     }
 
     private void Update()
     {
-        float horizontal = Input.GetAxis("Horizontal");
-        float vertical = Input.GetAxis("Vertical");
-        Vector3 moveDirection = new Vector3(horizontal, 0f, vertical);
+        // 1. Read both axes together so horizontal, vertical, and diagonal all register
+        float horizontal = Input.GetAxisRaw("Horizontal");
+        float vertical = Input.GetAxisRaw("Vertical");
+        Vector3 moveDir = new Vector3(horizontal, 0f, vertical).normalized;
 
-        // keep diagonal movement at the same speed as straight movement
-        if (moveDirection.sqrMagnitude > 1f)
-            moveDirection.Normalize();
-
-        controller.SimpleMove(moveDirection * moveSpeed);
-
-        if (moveDirection != Vector3.zero)
+        // 2. Keep the player grounded so slope and step collisions stay accurate
+        if (controller.isGrounded && verticalVelocity < 0f)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(moveDirection);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+            verticalVelocity = -2f;
+        }
+        verticalVelocity += gravity * Time.deltaTime;
+
+        // 3. Move through CharacterController so walls and solid props block the player
+        Vector3 velocity = (moveDir * moveSpeed) + (Vector3.up * verticalVelocity);
+        controller.Move(velocity * Time.deltaTime);
+
+        // 4. Rotate smoothly toward the movement direction
+        if (moveDir.sqrMagnitude > 0.01f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(moveDir);
+            transform.rotation = Quaternion.RotateTowards(
+                transform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime
+            );
         }
 
-        if (animator != null && animator.runtimeAnimatorController != null)
-            animator.SetFloat("Speed", moveDirection.magnitude);
+        // 5. Trigger animation for any direction (horizontal, vertical, or diagonal)
+        if (animator != null)
+        {
+            bool isMoving = moveDir.sqrMagnitude > 0.01f;
+            animator.SetBool(IsMovingHash, isMoving);
+        }
     }
 }
