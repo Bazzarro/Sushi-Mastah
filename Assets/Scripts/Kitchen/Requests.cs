@@ -31,10 +31,23 @@ public class Requests : MonoBehaviour
     [SerializeField] private float scoreChangeDisplaySeconds = 2f; // how long "+25" / "-25" shows next to the score
 
     [Header("Customers (world space)")]
+    /*
     [SerializeField] private Vector3 customerAreaStart = new Vector3(3.5f, 0f, 1.6f); // first customer spot
     [SerializeField] private Vector3 customerSpacing = new Vector3(0f, 0f, -1.0f);     // gap between customers
+    */
+    // Where customers first appear when entering the kitchen.
+    [SerializeField] private Vector3 customerSpawnPoint = new Vector3(3.514803f, -0.7f, -7f);
+
+    // Where the first customer stands near the cash register.
+    [SerializeField] private Vector3 customerAreaStart = new Vector3(3.514803f, -0.7f, -3.714244f);
+
+    // Distance between customers waiting in line.
+    [SerializeField] private Vector3 customerSpacing = new Vector3(0f, 0f, -1.0f);
+
+    // Customer walking speed.
+    [SerializeField] private float customerWalkSpeed = 1.5f;
     [SerializeField] private float customerFacingYaw = 270f;                            // 270 = facing -X, toward the kitchen
-    [SerializeField] private float customerScale = 1f;
+    [SerializeField] private float customerScale = 1.5f;
 
     private static readonly string[] RollNames = { "Shrimp Roll", "Salmon Roll", "Tuna Roll" };
 
@@ -300,8 +313,16 @@ public class Requests : MonoBehaviour
     private void SpawnCustomer(Order order)
     {
         order.slot = TakeFreeSlot();
-        Vector3 position = customerAreaStart + customerSpacing * order.slot;
-        position.y = FindFloorHeight(position);
+        // Vector3 position = customerAreaStart + customerSpacing * order.slot;
+        
+        // Calculate where the customer will wait in line.
+        Vector3 destination = customerAreaStart + customerSpacing * order.slot;
+
+        // Start the customer at the entrance.
+        Vector3 position = customerSpawnPoint;
+
+        position.y = -0.7f;
+        destination.y = -0.7f;;
 
         GameObject root = new GameObject($"Customer - {order.customer}");
         root.transform.position = position;
@@ -325,7 +346,46 @@ public class Requests : MonoBehaviour
         customer.Init(this, order);
 
         order.customerObject = root;
+        // StartCoroutine(PopIn(root.transform));
         StartCoroutine(PopIn(root.transform));
+        Animator animator = model.GetComponentInChildren<Animator>();
+        StartCoroutine(WalkToRegister(root.transform, destination, animator));
+    }
+
+    private IEnumerator WalkToRegister(Transform customer, Vector3 destination, Animator animator)
+    {
+        if (animator != null) {
+            animator.SetBool("IsWalking", true);
+        }
+
+        while (customer != null &&
+            Vector3.Distance(customer.position, destination) > 0.05f)
+        {
+            Vector3 direction = destination - customer.position;
+            direction.y = 0f;
+
+            if (direction.sqrMagnitude > 0.001f)
+            {
+                Quaternion targetRotation = Quaternion.LookRotation(direction);
+                customer.rotation = Quaternion.Slerp(
+                    customer.rotation,
+                    targetRotation,
+                    Time.deltaTime * 8f
+                );
+            }
+
+            customer.position = Vector3.MoveTowards(
+                customer.position,
+                destination,
+                customerWalkSpeed * Time.deltaTime
+            );
+
+            yield return null;
+        }
+
+        if (animator != null) {
+            animator.SetBool("IsWalking", false);
+        }
     }
 
     private int TakeFreeSlot()
@@ -360,6 +420,34 @@ public class Requests : MonoBehaviour
         {
             GameObject model = Instantiate(prefab, parent, false);
             model.name = modelName;
+
+            // Find the Animator already included with the character model.
+            Animator animator = model.GetComponentInChildren<Animator>();
+
+            // Add one if the imported model does not have one.
+            if (animator == null)
+            {
+                animator = model.AddComponent<Animator>();
+            }
+
+            // Load the controller from Assets/Resources.
+            RuntimeAnimatorController controller =
+                Resources.Load<RuntimeAnimatorController>("CustomerAnimator");
+
+            if (controller == null)
+            {
+                Debug.LogError(
+                    "CustomerAnimator.controller was not found in Assets/Resources."
+                );
+            }
+            else
+            {
+                animator.runtimeAnimatorController = controller;
+            }
+
+            // The script moves the customer, not the animation.
+            animator.applyRootMotion = false;
+
             return model;
         }
 
@@ -402,7 +490,7 @@ public class Requests : MonoBehaviour
         GameObject textObject = new GameObject("Label");
         textObject.transform.SetParent(parent, false);
         textObject.transform.localPosition = new Vector3(0f, height, 0f);
-        textObject.transform.rotation = Quaternion.Euler(20f, 0f, 0f); // same tilt as the station labels
+        textObject.transform.rotation = Quaternion.Euler(20f, -90f, 0f); // same tilt as the station labels
 
         TextMesh text = textObject.AddComponent<TextMesh>();
         text.text = label;

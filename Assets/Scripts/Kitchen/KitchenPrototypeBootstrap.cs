@@ -30,7 +30,7 @@ public static class KitchenPrototypeBootstrap
 
         SetupCamera(player.transform);
 
-        GameObject root = new GameObject("Kitchen Prep Prototype");
+        /* GameObject root = new GameObject("Kitchen Prep Prototype");
 
         // source bins sit around the outside so the center stays open for movement
         // CreateIngredientSource(root.transform, "Salmon Bin", IngredientType.Salmon, IngredientState.Raw, new Vector3(-3.6f, -0.15f, 3.1f), new Color(0.94f, 0.45f, 0.48f));
@@ -47,8 +47,7 @@ public static class KitchenPrototypeBootstrap
 
         AddPrepLight(root.transform, "Cutting Light", new Vector3(-3.2f, 3.2f, -2.8f));
         AddPrepLight(root.transform, "Cooker Light", new Vector3(0f, 3.2f, -2.8f));
-        AddPrepLight(root.transform, "Assembly Light", new Vector3(3.2f, 3.2f, -2.8f));
-
+        AddPrepLight(root.transform, "Assembly Light", new Vector3(3.2f, 3.2f, -2.8f)); */
         Debug.Log($"prep stations ready in {SceneManager.GetActiveScene().name}: inventory, E interaction, chopping, rice cooking, assembly, camera follow, and point lights loaded");
     }
 
