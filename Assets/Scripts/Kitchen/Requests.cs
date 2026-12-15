@@ -43,6 +43,7 @@ public class Requests : MonoBehaviour
 
     // Distance between customers waiting in line.
     [SerializeField] private Vector3 customerSpacing = new Vector3(0f, 0f, -1.0f);
+    [SerializeField] private Vector3 customerExitPoint = new Vector3(1f, -0.7f, -7f);
 
     // Customer walking speed.
     [SerializeField] private float customerWalkSpeed = 1.5f;
@@ -286,13 +287,27 @@ public class Requests : MonoBehaviour
     {
         currentOrders.Remove(order);
 
-        if (order.slot >= 0 && order.slot < slotTaken.Count)
-            slotTaken[order.slot] = false;
-
+        // Send the finished or expired customer away.
         if (order.customerObject != null)
-            Destroy(order.customerObject);
+        {
+            StartCoroutine(ExitCustomer(order.customerObject));
+            order.customerObject = null;
+        }
+
+        MoveCustomersForward();
 
         RefreshOrdersText();
+    }
+
+    private void MoveCustomersForward()
+    {
+        slotTaken.Clear();
+
+        for (int i = 0; i < currentOrders.Count; i++)
+        {
+            currentOrders[i].slot = i;
+            slotTaken.Add(true);
+        }
     }
 
     private int FindPreparedRoll(string rollName)
@@ -349,43 +364,54 @@ public class Requests : MonoBehaviour
         // StartCoroutine(PopIn(root.transform));
         StartCoroutine(PopIn(root.transform));
         Animator animator = model.GetComponentInChildren<Animator>();
-        StartCoroutine(WalkToRegister(root.transform, destination, animator));
+        StartCoroutine(WalkToRegister(root.transform, order, animator));
     }
 
-    private IEnumerator WalkToRegister(Transform customer, Vector3 destination, Animator animator)
+    private IEnumerator WalkToRegister(Transform customer, Order order, Animator animator)
     {
-        if (animator != null) {
-            animator.SetBool("IsWalking", true);
-        }
-
-        while (customer != null &&
-            Vector3.Distance(customer.position, destination) > 0.05f)
+        while (customer != null && currentOrders.Contains(order))
         {
+            Vector3 destination =
+                customerAreaStart + customerSpacing * order.slot;
+
+            destination.y = 0f;
+
             Vector3 direction = destination - customer.position;
             direction.y = 0f;
 
-            if (direction.sqrMagnitude > 0.001f)
+            if (direction.magnitude > 0.05f)
             {
-                Quaternion targetRotation = Quaternion.LookRotation(direction);
-                customer.rotation = Quaternion.Slerp(
-                    customer.rotation,
-                    targetRotation,
-                    Time.deltaTime * 8f
+                if (animator != null)
+                    animator.SetBool("IsWalking", true);
+
+                customer.position = Vector3.MoveTowards(
+                    customer.position,
+                    destination,
+                    customerWalkSpeed * Time.deltaTime
                 );
+
+                if (direction.sqrMagnitude > 0.001f)
+                {
+                    customer.rotation = Quaternion.Slerp(
+                        customer.rotation,
+                        Quaternion.LookRotation(direction),
+                        Time.deltaTime * 8f
+                    );
+                }
+            }
+            else
+            {
+                // Stay idle while waiting for the line to move.
+                if (animator != null)
+                    animator.SetBool("IsWalking", false);
             }
 
-            customer.position = Vector3.MoveTowards(
-                customer.position,
-                destination,
-                customerWalkSpeed * Time.deltaTime
-            );
-
+            // Keep checking in case the customer ahead leaves.
             yield return null;
         }
 
-        if (animator != null) {
+        if (animator != null)
             animator.SetBool("IsWalking", false);
-        }
     }
 
     private int TakeFreeSlot()
@@ -632,5 +658,51 @@ public class Requests : MonoBehaviour
         rect.anchorMax = Vector2.one;
         rect.offsetMin = new Vector2(left, bottom);
         rect.offsetMax = new Vector2(-right, -top);
+    }
+
+    private IEnumerator ExitCustomer(GameObject customerObject)
+    {
+        if (customerObject == null)
+            yield break;
+
+        Transform customer = customerObject.transform;
+        Animator animator = customer.GetComponentInChildren<Animator>();
+
+        if (animator != null)
+            animator.SetBool("IsWalking", true);
+
+        while (customer != null)
+        {
+            Vector3 direction =
+                customerExitPoint - customer.position;
+
+            direction.y = 0f;
+
+            if (direction.magnitude <= 0.05f)
+                break;
+
+            customer.position = Vector3.MoveTowards(
+                customer.position,
+                customerExitPoint,
+                customerWalkSpeed * Time.deltaTime
+            );
+
+            if (direction.sqrMagnitude > 0.001f)
+            {
+                customer.rotation = Quaternion.Slerp(
+                    customer.rotation,
+                    Quaternion.LookRotation(direction),
+                    Time.deltaTime * 8f
+                );
+            }
+
+            yield return null;
+        }
+
+        if (animator != null)
+            animator.SetBool("IsWalking", false);
+
+        if (customerObject != null)
+            Destroy(customerObject);
     }
 }
