@@ -39,3 +39,10 @@ public struct KitchenIngredient
         return $"{state} {type}";
     }
 }
+
+public enum CustomerType
+{
+    Patient,
+    Impatient,
+    FoodCritic
+}

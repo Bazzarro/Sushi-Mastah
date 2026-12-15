@@ -50,6 +50,11 @@ public class Requests : MonoBehaviour
     [SerializeField] private float customerFacingYaw = 270f;                            // 270 = facing -X, toward the kitchen
     [SerializeField] private float customerScale = 1.5f;
 
+    [Header("Customer Type Spawn Chances")]
+    [SerializeField] private int patientSpawnChance = 34;
+    [SerializeField] private int impatientSpawnChance = 33;
+    [SerializeField] private int foodCriticSpawnChance = 33;
+
     private static readonly string[] RollNames = { "Shrimp Roll", "Salmon Roll", "Tuna Roll" };
 
     private static readonly string[] CustomerNames =
@@ -77,6 +82,12 @@ public class Requests : MonoBehaviour
         public float startTime;
         public int slot = -1;
         public GameObject customerObject;
+        public CustomerType type;
+        public float patienceLimit;
+        public int failurePenalty;
+        public int fastServeReward;
+        public int slowServeReward;
+        public float fastServeLimit;
 
         public Order(string roll, string customer, float startTime)
         {
@@ -89,6 +100,9 @@ public class Requests : MonoBehaviour
 
         // Whole seconds this order has been waiting.
         public int SecondsWaiting => Mathf.FloorToInt(Time.time - startTime);
+
+        // Whole seconds remaining before this customer leaves.
+        public int SecondsRemaining => Mathf.Max(0, Mathf.CeilToInt(patienceLimit - (Time.time - startTime)));
 
         public override string ToString() => $"{roll} ({customer})";
     }
@@ -161,11 +175,11 @@ public class Requests : MonoBehaviour
         for (int i = currentOrders.Count - 1; i >= 0; i--)
         {
             Order order = currentOrders[i];
-            if (order.Elapsed > patienceSeconds)
+            if (order.Elapsed > order.patienceLimit)
             {
-                AddScore(-customerLeftPenalty);
+                AddScore(-order.failurePenalty);
                 RemoveOrder(order);
-                ShowAnnouncement($"{order.customer} left! -{customerLeftPenalty}");
+                ShowAnnouncement($"{order.customer} left! -{order.failurePenalty}");
             }
         }
 
@@ -188,6 +202,7 @@ public class Requests : MonoBehaviour
 
     private void AddRandomOrder()
     {
+
         if (maxOrders > 0 && currentOrders.Count >= maxOrders)
         {
             ShowAnnouncement("Orders are piling up!");
@@ -198,10 +213,62 @@ public class Requests : MonoBehaviour
         string customer = CustomerNames[UnityEngine.Random.Range(0, CustomerNames.Length)];
         Order order = new Order(roll, customer, Time.time);
 
+        // Configure the customer before spawning them so their label and
+        // patience settings are correct immediately.
+        order.type = GetRandomCustomerType();
+        switch (order.type)
+        {
+            case CustomerType.Patient:
+                order.patienceLimit = 60f;
+                order.failurePenalty = 10;
+                order.fastServeReward = fastServePoints;
+                order.slowServeReward = slowServePoints;
+                order.fastServeLimit = fastServeSeconds;
+                break;
+
+            case CustomerType.Impatient:
+                order.patienceLimit = 25f;
+                order.failurePenalty = 25;
+                order.fastServeReward = fastServePoints;
+                order.slowServeReward = slowServePoints;
+                order.fastServeLimit = 20f;
+                break;
+
+            case CustomerType.FoodCritic:
+                order.patienceLimit = 40f;
+                order.failurePenalty = 50;
+                order.fastServeReward = fastServePoints * 2;
+                order.slowServeReward = slowServePoints * 2;
+                order.fastServeLimit = fastServeSeconds;
+                break;
+        }
+
         currentOrders.Add(order);
         SpawnCustomer(order);
         ShowAnnouncement($"New Order: {order}");
         RefreshOrdersText();
+
+        Debug.Log($"Spawned customer type: {order.type}");
+    }
+
+    private CustomerType GetRandomCustomerType()
+    {
+        int totalChance =
+            patientSpawnChance +
+            impatientSpawnChance +
+            foodCriticSpawnChance;
+
+        int roll = UnityEngine.Random.Range(0, totalChance);
+
+        if (roll < patientSpawnChance)
+            return CustomerType.Patient;
+
+        roll -= patientSpawnChance;
+
+        if (roll < impatientSpawnChance)
+            return CustomerType.Impatient;
+
+        return CustomerType.FoodCritic;
     }
 
     // Removes the oldest order for this roll. Roll names are matched ignoring case,
@@ -274,10 +341,10 @@ public class Requests : MonoBehaviour
         preparedRolls.RemoveAt(index);
 
         float elapsed = order.Elapsed;
-        if (elapsed <= fastServeSeconds)
-            AddScore(fastServePoints);
-        else if (elapsed <= patienceSeconds)
-            AddScore(slowServePoints);
+        if (elapsed <= order.fastServeLimit)
+            AddScore(order.fastServeReward);
+        else if (elapsed <= order.patienceLimit)
+            AddScore(order.slowServeReward);
 
         RemoveOrder(order);
         return true;
@@ -355,7 +422,7 @@ public class Requests : MonoBehaviour
         collider.radius = Mathf.Clamp(height * 0.25f, 0.25f, 0.6f);
         collider.center = new Vector3(0f, height * 0.5f, 0f);
 
-        CreateLabel(root.transform, $"{order.customer}\n{order.roll}", height + 0.35f);
+        CreateLabel(root.transform, $"{order.customer}\n{order.type}\n{order.roll}", height + 0.35f);
 
         Customer customer = root.AddComponent<Customer>();
         customer.Init(this, order);
@@ -575,9 +642,9 @@ public class Requests : MonoBehaviour
             for (int i = 0; i < currentOrders.Count; i++)
             {
                 Order order = currentOrders[i];
-                int seconds = order.SecondsWaiting;
+                int seconds = order.SecondsRemaining;
                 totalSeconds += seconds;
-                builder.Append($"\n{i + 1}. {order} <color={TimerColor}>{seconds}s</color>");
+                builder.Append($"\n{i + 1}. {order} <color={TimerColor}>{seconds}s left</color>");
             }
         }
 
