@@ -4,11 +4,18 @@ using UnityEngine;
 public class PlayerInteractor : MonoBehaviour
 {
     [SerializeField] private float interactionRadius = 1.8f;
+    [SerializeField] private int interactionAnimationCount = 4;
+    [SerializeField] private Animator animator;
 
     private readonly Collider[] nearby = new Collider[32];
     private PlayerInventory inventory;
     private IInteractable current;
     private MonoBehaviour currentBehaviour;
+    private Vector3 currentTargetPoint;
+    private int lastAnimationIndex = -1;
+
+    private static readonly int InteractTriggerHash = Animator.StringToHash("Interact");
+    private static readonly int InteractIndexHash = Animator.StringToHash("InteractIndex");
 
     public string CurrentPrompt => current != null ? current.GetPrompt(inventory) : string.Empty;
     public bool HasTarget => current != null;
@@ -16,11 +23,17 @@ public class PlayerInteractor : MonoBehaviour
     private void Awake()
     {
         inventory = GetComponent<PlayerInventory>();
+
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
+
+        if (animator == null)
+            animator = GetComponentInParent<Animator>();
     }
 
     private void Update()
     {
-        current = FindClosestInteractable(out currentBehaviour);
+        current = FindClosestInteractable(out currentBehaviour, out currentTargetPoint);
 
         if (Input.GetKeyDown(KeyCode.Q))
             inventory.DiscardLast();
@@ -30,13 +43,49 @@ public class PlayerInteractor : MonoBehaviour
 
         string promptBeforeInteraction = current.GetPrompt(inventory);
         current.Interact(inventory);
-        TryFocusCamera(promptBeforeInteraction, currentBehaviour);
+
+        if (!string.IsNullOrEmpty(promptBeforeInteraction) && promptBeforeInteraction.StartsWith("E -"))
+        {
+            FaceTargetPoint(currentTargetPoint);
+            PlayRandomInteractionAnimation();
+            TryFocusCamera(promptBeforeInteraction, currentBehaviour);
+        }
+    }
+
+    private void FaceTargetPoint(Vector3 targetPoint)
+    {
+        Vector3 direction = targetPoint - transform.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude > 0.001f)
+        {
+            transform.rotation = Quaternion.LookRotation(direction);
+        }
+    }
+
+    private void PlayRandomInteractionAnimation()
+    {
+        if (animator == null || interactionAnimationCount <= 0)
+            return;
+
+        int randomIndex = Random.Range(0, interactionAnimationCount);
+
+        // Avoid repeating the exact same animation back-to-back when spamming E
+        if (interactionAnimationCount > 1 && randomIndex == lastAnimationIndex)
+        {
+            randomIndex = (randomIndex + 1) % interactionAnimationCount;
+        }
+        lastAnimationIndex = randomIndex;
+
+        // Clear any queued trigger before firing so each press overrides cleanly
+        animator.ResetTrigger(InteractTriggerHash);
+        animator.SetInteger(InteractIndexHash, randomIndex);
+        animator.SetTrigger(InteractTriggerHash);
     }
 
     private void TryFocusCamera(string prompt, MonoBehaviour behaviour)
     {
-        if (behaviour == null || string.IsNullOrEmpty(prompt) || !prompt.StartsWith("E -"))
-            return;
+        if (behaviour == null) return;
 
         float focusDuration;
         if (behaviour is CuttingStation)
@@ -57,12 +106,13 @@ public class PlayerInteractor : MonoBehaviour
             follow.FocusOnStation(behaviour.transform, focusDuration);
     }
 
-    private IInteractable FindClosestInteractable(out MonoBehaviour bestBehaviour)
+    private IInteractable FindClosestInteractable(out MonoBehaviour bestBehaviour, out Vector3 bestPoint)
     {
         int count = Physics.OverlapSphereNonAlloc(transform.position, interactionRadius, nearby);
         float bestDistance = float.MaxValue;
         IInteractable best = null;
         bestBehaviour = null;
+        bestPoint = transform.position + transform.forward;
 
         for (int i = 0; i < count; i++)
         {
@@ -72,22 +122,18 @@ public class PlayerInteractor : MonoBehaviour
                 if (!(behaviour is IInteractable interactable))
                     continue;
 
-                float distance = (nearby[i].ClosestPoint(transform.position) - transform.position).sqrMagnitude;
+                Vector3 closestPoint = nearby[i].ClosestPoint(transform.position);
+                float distance = (closestPoint - transform.position).sqrMagnitude;
                 if (distance >= bestDistance)
                     continue;
 
                 bestDistance = distance;
                 best = interactable;
                 bestBehaviour = behaviour;
+                bestPoint = closestPoint;
             }
         }
 
         return best;
-    }
-
-    private void OnDrawGizmosSelected()
-    {
-        Gizmos.color = new Color(0.2f, 1f, 0.7f, 0.45f);
-        Gizmos.DrawWireSphere(transform.position, interactionRadius);
     }
 }
