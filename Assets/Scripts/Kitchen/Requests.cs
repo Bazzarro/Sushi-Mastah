@@ -29,6 +29,7 @@ public class Requests : MonoBehaviour
     [SerializeField] private int slowServePoints = 10;
     [SerializeField] private int customerLeftPenalty = 25;
     [SerializeField] private float scoreChangeDisplaySeconds = 2f; // how long "+25" / "-25" shows next to the score
+    [SerializeField] private int wrongOrderPenalty = 15;
 
     [Header("Customers (world space)")]
     /*
@@ -328,19 +329,41 @@ public class Requests : MonoBehaviour
         return FindPreparedRoll(rollName) >= 0;
     }
 
+    public bool HasPreparedRolls()
+    {
+        return preparedRolls.Count > 0;
+    }
+
     // Hands a prepared roll to this order's customer. Returns false if that roll hasn't been made yet.
     public bool TryServe(Order order)
     {
         if (order == null || !currentOrders.Contains(order))
             return false;
 
-        int index = FindPreparedRoll(order.roll);
-        if (index < 0)
+        if (preparedRolls.Count == 0)
             return false;
 
-        preparedRolls.RemoveAt(index);
+        string servedRoll = preparedRolls[0];
+
+        bool correctOrder = string.Equals(
+            servedRoll,
+            order.roll,
+            StringComparison.OrdinalIgnoreCase
+        );
+
+        // Remove the roll whether it is correct or incorrect.
+        preparedRolls.RemoveAt(0);
+
+        if (!correctOrder)
+        {
+            AddScore(-wrongOrderPenalty);
+            RemoveOrder(order);
+            ShowAnnouncement($"Wrong order! -{wrongOrderPenalty}");
+            return true;
+        }
 
         float elapsed = order.Elapsed;
+
         if (elapsed <= order.fastServeLimit)
             AddScore(order.fastServeReward);
         else if (elapsed <= order.patienceLimit)
