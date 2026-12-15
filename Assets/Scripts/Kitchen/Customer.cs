@@ -36,5 +36,6 @@ public class Customer : MonoBehaviour, IInteractable
         }
 
         inventory.SetStatus($"served {order.customer}!");
+        inventory.ClearHeldSushiVisual();
     }
 }

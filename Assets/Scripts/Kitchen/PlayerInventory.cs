@@ -5,9 +5,8 @@ using UnityEngine;
 public class PlayerInventory : MonoBehaviour
 {
     [SerializeField] private int maxItems = 8;
-
+    private GameObject heldSushiVisual;
     private readonly List<KitchenIngredient> items = new List<KitchenIngredient>();
-
     public string StatusMessage { get; private set; } = "grab ingredients and make a roll";
     public int CompletedRolls { get; private set; }
     public int MaxItems => maxItems;
@@ -214,5 +213,23 @@ public class PlayerInventory : MonoBehaviour
         }
 
         return -1;
+    }
+
+    public bool HasHeldSushi()
+    {
+        return heldSushiVisual != null;
+    }
+
+    public void SetHeldSushiVisual(GameObject sushiVisual)
+    {
+        heldSushiVisual = sushiVisual;
+    }
+
+    public void ClearHeldSushiVisual()
+    {
+        if (heldSushiVisual != null)
+            Destroy(heldSushiVisual);
+
+        heldSushiVisual = null;
     }
 }

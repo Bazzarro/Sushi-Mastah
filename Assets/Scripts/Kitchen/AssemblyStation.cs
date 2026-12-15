@@ -3,7 +3,10 @@ using UnityEngine;
 
 public class AssemblyStation : MonoBehaviour, IInteractable
 {
+    [SerializeField] private Transform handPoint;
     private GameObject completedRollVisual;
+    private string rollWaitingOnCounter = "";
+    private string heldRoll = "";
 
     public string GetPrompt(PlayerInventory inventory)
     {
@@ -16,18 +19,54 @@ public class AssemblyStation : MonoBehaviour, IInteractable
 
     public void Interact(PlayerInventory inventory)
     {
+        // First interaction: pick up sushi already made on the counter.
+        if (!string.IsNullOrEmpty(rollWaitingOnCounter))
+        {
+            if (handPoint == null)
+            {
+                inventory.SetStatus("assign a hand point to the assembly station");
+                return;
+            }
+
+            completedRollVisual.transform.SetParent(handPoint, false);
+            completedRollVisual.transform.localPosition = Vector3.zero;
+            completedRollVisual.transform.localRotation = Quaternion.identity;
+            completedRollVisual.transform.localScale = Vector3.one * 0.5f;
+
+            inventory.SetHeldSushiVisual(completedRollVisual);
+
+            Requests requests = FindAnyObjectByType<Requests>();
+            if (requests != null)
+                requests.AddPreparedRoll(rollWaitingOnCounter);
+
+            inventory.SetStatus($"picked up a {rollWaitingOnCounter}");
+            rollWaitingOnCounter = "";
+            completedRollVisual = null;
+            return;
+        }
+
+        // Second interaction: assemble sushi and leave it on the counter.
         if (!inventory.TryMakeRoll(out string rollName))
             return;
 
+        rollWaitingOnCounter = rollName;
         ShowCompletedRoll(rollName);
+        inventory.SetStatus($"made a {rollName}! pick it up from the counter");
+    }
 
-        // The finished roll waits in "Ready to serve" until it's handed to a customer.
-        Requests requests = FindAnyObjectByType<Requests>();
-        if (requests != null)
-        {
-            requests.AddPreparedRoll(rollName);
-            inventory.SetStatus($"made a {rollName}! hand it to a customer");
-        }
+    public bool HasHeldRoll()
+    {
+        return !string.IsNullOrEmpty(heldRoll);
+    }
+
+    public void SetHeldRoll(string rollName)
+    {
+        heldRoll = rollName;
+    }
+
+    public string GetHeldRoll()
+    {
+        return heldRoll;
     }
 
     private void ShowCompletedRoll(string rollName)
@@ -37,7 +76,7 @@ public class AssemblyStation : MonoBehaviour, IInteractable
 
         completedRollVisual = new GameObject("Completed " + rollName);
         completedRollVisual.transform.SetParent(transform, false);
-        completedRollVisual.transform.localPosition = new Vector3(0f, 0.82f, 0f);
+        completedRollVisual.transform.localPosition = new Vector3(0f, 0.3f, 0f);
 
         GameObject rice = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         rice.name = "Rice";
@@ -53,8 +92,6 @@ public class AssemblyStation : MonoBehaviour, IInteractable
         filling.transform.localScale = new Vector3(0.27f, 0.08f, 0.27f);
         SetColor(filling, RollColor(rollName));
         RemoveCollider(filling);
-
-        StartCoroutine(HideCompletedRoll());
     }
 
     private IEnumerator HideCompletedRoll()
