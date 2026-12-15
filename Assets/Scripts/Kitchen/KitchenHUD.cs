@@ -61,9 +61,16 @@ public class KitchenHUD : MonoBehaviour
 
         GameObject inventoryPanel = CreatePanel("Inventory Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
         SetRect(inventoryPanel.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -20f), new Vector2(420f, 270f), new Vector2(0f, 1f));
-        inventoryText = CreateText("Inventory Text", inventoryPanel.transform, font, 28, TextAnchor.UpperLeft, Color.white);
-        SetStretch(inventoryText.rectTransform, 22f, 22f, 22f, 62f);
-        Text discardHint = CreateText("Discard Hint", inventoryPanel.transform, font, 20, TextAnchor.LowerRight, new Color(0.75f, 0.8f, 0.85f));
+        inventoryText = CreateText("Inventory Text", inventoryPanel.transform, font, 24, TextAnchor.UpperLeft, Color.white);
+        SetStretch(inventoryText.rectTransform, 22f, 22f, 22f, 22f);
+        Text discardHint = CreateText(
+            "Discard Hint",
+            inventoryPanel.transform,
+            font,
+            20,
+            TextAnchor.LowerRight,
+            new Color(0.75f, 0.8f, 0.85f)
+        );
         discardHint.text = "Q - discard last item";
         SetRect(discardHint.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 14f), new Vector2(-44f, 42f), new Vector2(1f, 0f));
 
@@ -71,19 +78,26 @@ public class KitchenHUD : MonoBehaviour
         SetRect(rollsText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(22f, 14f), new Vector2(-44f, 42f), new Vector2(0f, 0f));
 
         GameObject recipePanel = CreatePanel("Recipe Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
-        SetRect(recipePanel.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -20f), new Vector2(610f, 245f), new Vector2(1f, 1f));
+        SetRect(recipePanel.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -20f), new Vector2(630f, 310f), new Vector2(1f, 1f));
         Text recipe = CreateText("Recipe Text", recipePanel.transform, font, 24, TextAnchor.UpperLeft, Color.white);
-        recipe.text = "RECIPES\n\nsalmon roll: chopped salmon + seaweed + cooked rice\n\ntuna roll: chopped tuna + seaweed + cooked rice\n\nshrimp roll: chopped shrimp + avocado + cucumber + cooked rice";
+        recipe.text =
+            "RECIPES\n\n" +
+            "SALMON ROLL\n" +
+            "Chopped salmon + seaweed + cooked rice\n\n" +
+            "TUNA ROLL\n" +
+            "Chopped tuna + seaweed + cooked rice\n\n" +
+            "SHRIMP ROLL\n" +
+            "Chopped shrimp + avocado + cucumber + cooked rice";
         SetStretch(recipe.rectTransform, 22f, 22f, 22f, 22f);
 
-        GameObject statusPanel = CreatePanel("Status Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.85f));
+        GameObject statusPanel = CreatePanel("Status Panel", transform, new Color(0.20f, 0.22f, 0.25f, 0.88f));
         SetRect(statusPanel.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 82f), new Vector2(760f, 58f), new Vector2(0.5f, 0f));
-        statusText = CreateText("Status Text", statusPanel.transform, font, 23, TextAnchor.MiddleCenter, new Color(0.85f, 0.92f, 1f));
+        statusText = CreateText("Status Text", statusPanel.transform, font, 24, TextAnchor.MiddleCenter, new Color(0.85f, 0.92f, 1f));
         SetStretch(statusText.rectTransform, 16f, 16f, 8f, 8f);
 
-        GameObject promptPanel = CreatePanel("Prompt Panel", transform, new Color(0.08f, 0.22f, 0.18f, 0.94f));
+        GameObject promptPanel = CreatePanel("Prompt Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
         SetRect(promptPanel.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(620f, 58f), new Vector2(0.5f, 0f));
-        promptText = CreateText("Prompt Text", promptPanel.transform, font, 26, TextAnchor.MiddleCenter, Color.white);
+        promptText = CreateText("Prompt Text", promptPanel.transform, font, 24, TextAnchor.MiddleCenter, Color.white);
         SetStretch(promptText.rectTransform, 14f, 14f, 6f, 6f);
     }
 
@@ -106,6 +120,7 @@ public class KitchenHUD : MonoBehaviour
         text.color = color;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Overflow;
+        //text.fontStyle = FontStyle.Bold;
         return text;
     }
 
