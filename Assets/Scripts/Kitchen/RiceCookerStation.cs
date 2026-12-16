@@ -7,6 +7,12 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
     private float timer;
     private bool cooking;
     private bool riceReady;
+    private StationFeedback feedback;
+
+    private void Awake()
+    {
+        feedback = StationFeedback.Create(transform, 0.75f);
+    }
 
     private void Update()
     {
@@ -19,7 +25,9 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
 
         cooking = false;
         riceReady = true;
+        timer = 0f;
         AudioManager.Instance?.StopTimedSFX();
+        feedback?.ShowPersistent("READY!");
     }
 
     public string GetPrompt(PlayerInventory inventory)
@@ -46,6 +54,7 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
                 inventory.SetStatus("collected cooked rice");
                 AudioManager.Instance?.StopTimedSFX();
                 AudioManager.Instance?.PlayGetIngredient();
+                feedback?.Hide();
             }
             return;
         }
@@ -65,6 +74,7 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
         cooking = true;
         timer = cookTime;
         inventory.SetStatus("rice started cooking - come back when it is ready");
+        feedback?.Hide();
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.PlayTimedSFX(AudioManager.Instance.cookRiceClip, cookTime, 0.96f, 1.04f);
