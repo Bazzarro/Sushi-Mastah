@@ -52,7 +52,7 @@ public class Requests : MonoBehaviour
     [SerializeField] private float customerFacingYaw = 270f;                            // 270 = facing -X, toward the kitchen
     [SerializeField] private float customerScale = 1.5f;
 
-    [Header("Customer Type Spawn Chances")]
+    [Header("Customer Spawn Chances")]
     [SerializeField] private int patientSpawnChance = 34;
     [SerializeField] private int impatientSpawnChance = 33;
     [SerializeField] private int foodCriticSpawnChance = 33;
@@ -84,12 +84,17 @@ public class Requests : MonoBehaviour
         public float startTime;
         public int slot = -1;
         public GameObject customerObject;
-        public CustomerType type;
-        public float patienceLimit;
-        public int failurePenalty;
-        public int fastServeReward;
-        public int slowServeReward;
-        public float fastServeLimit;
+        public CustomerType type; // The customer's personality type.
+        public float patienceLimit; // How long this customer will wait before leaving.
+        public int failurePenalty;  // Points lost if this customer leaves without being served.
+        public int fastServeReward; // Points earned for serving this customer quickly.
+        public int slowServeReward; // Points earned for serving this customer more slowly.
+        public float fastServeLimit;  // The time limit for receiving the fast-service reward.
+        public int wrongOrderPenalty; // Points lost if this customer receives the wrong roll.
+        public bool leavesAfterWrongOrder; // Determines whether the customer leaves after receiving the wrong roll.
+        public float patienceLossAfterWrongOrder; // How much patience is removed if the customer stays after a wrong roll.
+        // Stores the animation trigger used by this customer type when they receive the wrong sushi.
+        public string wrongOrderTrigger;
 
         public Order(string roll, string customer, float startTime)
         {
@@ -231,30 +236,65 @@ public class Requests : MonoBehaviour
         // Configure the customer before spawning them so their label and
         // patience settings are correct immediately.
         order.type = GetRandomCustomerType();
+        // Give each customer type its own patience, rewards, and penalties.
         switch (order.type)
         {
             case CustomerType.Patient:
+                // Patient customers wait the longest.
                 order.patienceLimit = 60f;
+
+                // Small penalty if they leave without being served.
                 order.failurePenalty = 10;
+
+                // Normal rewards for correct service.
                 order.fastServeReward = fastServePoints;
                 order.slowServeReward = slowServePoints;
                 order.fastServeLimit = fastServeSeconds;
+
+                // Patient customers stay after a wrong order,
+                // but they lose some of their remaining patience.
+                order.wrongOrderPenalty = 10;
+                order.leavesAfterWrongOrder = false;
+                order.patienceLossAfterWrongOrder = 10f;
+
+                // Tells the customer which animation to play after receiving the wrong order.
+                order.wrongOrderTrigger = "PatientWrongOrder";
                 break;
 
             case CustomerType.Impatient:
-                order.patienceLimit = 25f;
+                // Impatient customers leave quickly.
+                order.patienceLimit = 20f;
                 order.failurePenalty = 25;
+
+                // They must be served quickly to earn the fast reward.
                 order.fastServeReward = fastServePoints;
                 order.slowServeReward = slowServePoints;
                 order.fastServeLimit = 20f;
+
+                // A wrong order makes them leave immediately.
+                order.wrongOrderPenalty = 25;
+                order.leavesAfterWrongOrder = true;
+
+                // Tells the customer which animation to play after receiving the wrong order.
+                order.wrongOrderTrigger = "ImpatientWrongOrder";
                 break;
 
             case CustomerType.FoodCritic:
+                // Food Critics are worth more points.
                 order.patienceLimit = 40f;
                 order.failurePenalty = 50;
+
+                // Food Critics give double the normal rewards.
                 order.fastServeReward = fastServePoints * 2;
                 order.slowServeReward = slowServePoints * 2;
                 order.fastServeLimit = fastServeSeconds;
+
+                // They leave after receiving the wrong order.
+                order.wrongOrderPenalty = 50;
+                order.leavesAfterWrongOrder = true;
+
+                // Tells the customer which animation to play after receiving the wrong order.
+                order.wrongOrderTrigger = "FoodCriticWrongOrder";
                 break;
         }
 
@@ -266,15 +306,19 @@ public class Requests : MonoBehaviour
         Debug.Log($"Spawned customer type: {order.type}");
     }
 
+    // Selects a customer type based on the spawn chances.
     private CustomerType GetRandomCustomerType()
     {
+        // Add all customer chances together.
         int totalChance =
             patientSpawnChance +
             impatientSpawnChance +
             foodCriticSpawnChance;
 
+        // Choose a random number within the total chance range.
         int roll = UnityEngine.Random.Range(0, totalChance);
 
+        // Check each customer type in order.
         if (roll < patientSpawnChance)
             return CustomerType.Patient;
 
@@ -286,8 +330,7 @@ public class Requests : MonoBehaviour
         return CustomerType.FoodCritic;
     }
 
-    // Removes the oldest order for this roll. Roll names are matched ignoring case,
-    // so "salmon roll" from PlayerInventory matches "Salmon Roll".
+    // Removes the oldest order for this roll. Roll names are matched ignoring case, so "salmon roll" from PlayerInventory matches "Salmon Roll".
     public bool TryCompleteOrder(string rollName)
     {
         return TryCompleteOrder(rollName, out _);
@@ -372,12 +415,52 @@ public class Requests : MonoBehaviour
 
         if (!correctOrder)
         {
-            // Stronger camera shake because the order was wrong.
+            // Shake the camera more strongly for a wrong order.
             ShakeCamera(0.25f, 0.12f);
-            AddScore(-wrongOrderPenalty);
-            RemoveOrder(order);
-            ShowAnnouncement($"Wrong order! -{wrongOrderPenalty}");
+
+            // Use the penalty assigned to this specific customer type.
+            AddScore(-order.wrongOrderPenalty);
+
+            // Find the customer who received the wrong order.
+            Customer customer = order.customerObject != null
+                ? order.customerObject.GetComponent<Customer>()
+                : null;
+
+            // Play the Food Critic stomp animation.
+            // Only try to play an animation if this customer type has one.
+            if (customer != null &&
+                !string.IsNullOrEmpty(order.wrongOrderTrigger))
+            {
+                customer.PlayWrongOrderAnimation(
+                    order.wrongOrderTrigger
+                );
+            }
+            
+            if (order.leavesAfterWrongOrder)
+            {
+                // Impatient, Food Critic, VIP, Picky, and Allergic
+                // customers leave immediately after a wrong order.
+                RemoveOrder(order);
+            }
+            else
+            {
+                // Patient customers stay, but become less patient.
+                order.patienceLimit = Mathf.Max(
+                    1f,
+                    order.patienceLimit - order.patienceLossAfterWrongOrder
+                );
+            }
+
+            // Tell the player what happened and show the penalty.
+            ShowAnnouncement(
+                $"Wrong order! -{order.wrongOrderPenalty}"
+            );
+
+            // Play the angry customer sound.
             AudioManager.Instance?.PlayAngryCustomer();
+
+            // The incorrect sushi was consumed,
+            // so the player must make another one.
             return true;
         }
 
@@ -871,5 +954,14 @@ public class Requests : MonoBehaviour
         // Start the shake if the script exists.
         if (follow != null)
             follow.Shake(duration, magnitude);
+    }
+
+    // Waits for the stomp animation before making the customer leave.
+    private IEnumerator RemoveOrderAfterWrongReaction(Order order)
+    {
+        yield return new WaitForSeconds(0.75f);
+
+        if (currentOrders.Contains(order))
+            RemoveOrder(order);
     }
 }

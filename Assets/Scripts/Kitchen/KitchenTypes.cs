@@ -40,9 +40,15 @@ public struct KitchenIngredient
     }
 }
 
+// Different customer personalities that change how orders are handled.
 public enum CustomerType
 {
+    // Patient customers wait longer and are more forgiving.
     Patient,
+
+    // Impatient customers want their food quickly.
     Impatient,
+
+    // Food Critics give more points but have larger penalties.
     FoodCritic
 }
