@@ -370,6 +370,8 @@ public class Requests : MonoBehaviour
 
         if (!correctOrder)
         {
+            // Stronger camera shake because the order was wrong.
+            ShakeCamera(0.25f, 0.12f);
             AddScore(-wrongOrderPenalty);
             RemoveOrder(order);
             ShowAnnouncement($"Wrong order! -{wrongOrderPenalty}");
@@ -847,5 +849,23 @@ public class Requests : MonoBehaviour
 
         if (customerObject != null)
             Destroy(customerObject);
+    }
+
+    // Finds the main camera and tells its follow script to shake.
+    private void ShakeCamera(float duration, float magnitude)
+    {
+        Camera camera = Camera.main;
+
+        // Stop if the scene does not have a main camera.
+        if (camera == null)
+            return;
+
+        // Find the camera movement script.
+        TopDownCameraFollow follow =
+            camera.GetComponent<TopDownCameraFollow>();
+
+        // Start the shake if the script exists.
+        if (follow != null)
+            follow.Shake(duration, magnitude);
     }
 }

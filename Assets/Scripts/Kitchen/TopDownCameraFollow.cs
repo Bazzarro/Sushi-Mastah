@@ -39,6 +39,11 @@ public class TopDownCameraFollow : MonoBehaviour
     [SerializeField] private float introExtraHeight = 1.2f;
     [SerializeField] private float introExtraFieldOfView = 3f;
 
+    [Header("Order camera shake")]
+    [SerializeField] private float shakeDuration;
+    [SerializeField] private float shakeMagnitude;
+    private float shakeTimeRemaining;
+
     private Camera attachedCamera;
     private Vector3 velocity;
     private Transform focusStation;
@@ -117,6 +122,33 @@ public class TopDownCameraFollow : MonoBehaviour
         }
 
         UpdateWallCutaways();
+
+        // Smoothly move the camera toward the desired position.
+        Vector3 smoothPosition = Vector3.SmoothDamp(
+            transform.position,
+            wantedPosition,
+            ref velocity,
+            Mathf.Max(0.01f, currentSmoothTime)
+        );
+
+        Vector3 shakeOffset = Vector3.zero;
+
+        // If the camera is currently shaking...
+        if (shakeTimeRemaining > 0f)
+        {
+            // Make the shake weaker as the remaining time decreases.
+            float strength =
+                shakeMagnitude * (shakeTimeRemaining / shakeDuration);
+
+            // Create a random movement in every direction.
+            shakeOffset = Random.insideUnitSphere * strength;
+
+            // Count down the remaining shake time.
+            shakeTimeRemaining -= Time.deltaTime;
+        }
+
+        // Apply the smooth movement plus the temporary shake.
+        transform.position = smoothPosition + shakeOffset;
     }
 
     public void ConfigureForKitchen()
@@ -165,6 +197,16 @@ public class TopDownCameraFollow : MonoBehaviour
 
         focusStation = station;
         focusUntil = Time.time + Mathf.Max(0.35f, duration);
+    }
+
+    // Starts a camera shake.
+    // duration controls how long it lasts.
+    // magnitude controls how strong the movement is.
+    public void Shake(float duration, float magnitude)
+    {
+        shakeDuration = duration;
+        shakeMagnitude = magnitude;
+        shakeTimeRemaining = duration;
     }
 
     private void EnsureInitialized()
