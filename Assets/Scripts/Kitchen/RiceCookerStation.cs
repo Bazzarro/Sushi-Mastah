@@ -19,6 +19,7 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
 
         cooking = false;
         riceReady = true;
+        AudioManager.Instance?.StopTimedSFX();
     }
 
     public string GetPrompt(PlayerInventory inventory)
@@ -43,6 +44,8 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
             {
                 riceReady = false;
                 inventory.SetStatus("collected cooked rice");
+                AudioManager.Instance?.StopTimedSFX();
+                AudioManager.Instance?.PlayGetIngredient();
             }
             return;
         }
@@ -62,5 +65,8 @@ public class RiceCookerStation : MonoBehaviour, IInteractable
         cooking = true;
         timer = cookTime;
         inventory.SetStatus("rice started cooking - come back when it is ready");
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayTimedSFX(AudioManager.Instance.cookRiceClip, cookTime, 0.96f, 1.04f);
     }
 }

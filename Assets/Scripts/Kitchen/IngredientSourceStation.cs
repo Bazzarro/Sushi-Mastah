@@ -12,6 +12,9 @@ public class IngredientSourceStation : MonoBehaviour, IInteractable
 
     public void Interact(PlayerInventory inventory)
     {
-        inventory.Add(new KitchenIngredient(ingredientType, startingState));
+        if (inventory.Add(new KitchenIngredient(ingredientType, startingState)))
+        {
+            AudioManager.Instance?.PlayGetIngredient();
+        }
     }
 }

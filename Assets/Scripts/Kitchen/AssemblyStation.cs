@@ -40,6 +40,7 @@ public class AssemblyStation : MonoBehaviour, IInteractable
                 requests.AddPreparedRoll(rollWaitingOnCounter);
 
             inventory.SetStatus($"picked up a {rollWaitingOnCounter}");
+            AudioManager.Instance?.PlayGetIngredient();
             rollWaitingOnCounter = "";
             completedRollVisual = null;
             return;
@@ -52,6 +53,7 @@ public class AssemblyStation : MonoBehaviour, IInteractable
         rollWaitingOnCounter = rollName;
         ShowCompletedRoll(rollName);
         inventory.SetStatus($"made a {rollName}! pick it up from the counter");
+        AudioManager.Instance?.PlayGetIngredient();
     }
 
     public bool HasHeldRoll()

@@ -143,7 +143,7 @@ public class Requests : MonoBehaviour
         new GameObject("Order Requests").AddComponent<Requests>();
     }
 
-        // Recreate the orders system whenever the scene is reloaded (Start Over).
+    // Recreate the orders system whenever the scene is reloaded (Start Over).
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ListenForSceneReloads()
     {
@@ -195,6 +195,7 @@ public class Requests : MonoBehaviour
                 AddScore(-order.failurePenalty);
                 RemoveOrder(order);
                 ShowAnnouncement($"{order.customer} left! -{order.failurePenalty}");
+                AudioManager.Instance?.PlayAngryCustomer();
             }
         }
 
@@ -217,7 +218,6 @@ public class Requests : MonoBehaviour
 
     private void AddRandomOrder()
     {
-
         if (maxOrders > 0 && currentOrders.Count >= maxOrders)
         {
             ShowAnnouncement("Orders are piling up!");
@@ -305,6 +305,8 @@ public class Requests : MonoBehaviour
 
         Order order = currentOrders[index];
         customer = order.customer;
+        AudioManager.Instance?.PlayCashier();
+        AudioManager.Instance?.PlayHappyCustomer();
         RemoveOrder(order);
         return true;
     }
@@ -375,6 +377,7 @@ public class Requests : MonoBehaviour
             AddScore(-wrongOrderPenalty);
             RemoveOrder(order);
             ShowAnnouncement($"Wrong order! -{wrongOrderPenalty}");
+            AudioManager.Instance?.PlayAngryCustomer();
             return true;
         }
 
@@ -384,6 +387,9 @@ public class Requests : MonoBehaviour
             AddScore(order.fastServeReward);
         else if (elapsed <= order.patienceLimit)
             AddScore(order.slowServeReward);
+
+        AudioManager.Instance?.PlayCashier();
+        AudioManager.Instance?.PlayHappyCustomer();
 
         RemoveOrder(order);
         return true;
@@ -434,8 +440,7 @@ public class Requests : MonoBehaviour
     private void SpawnCustomer(Order order)
     {
         order.slot = TakeFreeSlot();
-        // Vector3 position = customerAreaStart + customerSpacing * order.slot;
-        
+
         // Calculate where the customer will wait in line.
         Vector3 destination = customerAreaStart + customerSpacing * order.slot;
 
@@ -443,7 +448,7 @@ public class Requests : MonoBehaviour
         Vector3 position = customerSpawnPoint;
 
         position.y = -0.7f;
-        destination.y = -0.7f;;
+        destination.y = -0.7f;
 
         GameObject root = new GameObject($"Customer - {order.customer}");
         root.transform.position = position;
@@ -467,7 +472,6 @@ public class Requests : MonoBehaviour
         customer.Init(this, order);
 
         order.customerObject = root;
-        // StartCoroutine(PopIn(root.transform));
         StartCoroutine(PopIn(root.transform));
         Animator animator = model.GetComponentInChildren<Animator>();
         StartCoroutine(WalkToRegister(root.transform, order, animator));

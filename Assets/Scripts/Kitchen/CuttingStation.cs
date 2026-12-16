@@ -41,6 +41,7 @@ public class CuttingStation : MonoBehaviour, IInteractable
         chopping = true;
         remaining = chopTime;
         inventory.SetStatus($"chopping {protein.ToString().ToLowerInvariant()}...");
+        AudioManager.Instance?.PlayChop();
 
         while (remaining > 0f)
         {

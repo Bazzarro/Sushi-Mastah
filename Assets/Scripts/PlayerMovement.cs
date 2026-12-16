@@ -49,10 +49,14 @@ public class PlayerMovement : MonoBehaviour
         }
 
         // 5. Trigger animation for any direction (horizontal, vertical, or diagonal)
+        bool isMoving = moveDir.sqrMagnitude > 0.01f;
         if (animator != null)
         {
-            bool isMoving = moveDir.sqrMagnitude > 0.01f;
             animator.SetBool(IsMovingHash, isMoving);
         }
+
+        AudioManager.Instance?.UpdateFootsteps(isMoving);
+
+        
     }
 }
