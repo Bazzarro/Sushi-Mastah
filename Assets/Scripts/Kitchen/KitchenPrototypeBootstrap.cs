@@ -51,6 +51,19 @@ public static class KitchenPrototypeBootstrap
         Debug.Log($"prep stations ready in {SceneManager.GetActiveScene().name}: inventory, E interaction, chopping, rice cooking, assembly, camera follow, and point lights loaded");
     }
 
+        // Rebuild the kitchen whenever the scene is reloaded (Start Over).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ListenForSceneReloads()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        BuildPrototype();
+    }
+
     private static void SetupCamera(Transform player)
     {
         Camera camera = Camera.main;

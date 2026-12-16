@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 // Shows a "New Order" announcement on the left of the screen every orderInterval seconds
 // and keeps a running "Current Orders" list underneath the inventory panel.
@@ -140,6 +141,19 @@ public class Requests : MonoBehaviour
             return;
 
         new GameObject("Order Requests").AddComponent<Requests>();
+    }
+
+        // Recreate the orders system whenever the scene is reloaded (Start Over).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ListenForSceneReloads()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        CreateForScene();
     }
 
     private void Awake()
@@ -646,7 +660,7 @@ public class Requests : MonoBehaviour
 
     private void RefreshOrdersText()
     {
-        StringBuilder builder = new StringBuilder($"<color=#FFFFFF>SCORE: {score}</color>");
+        StringBuilder builder = new StringBuilder($"<size=32><color=#FFFFFF><b>SCORE: {score}</b></color></size>");
         if (scoreChangeTimer > 0f)
         {
             string color = lastScoreChange > 0 ? ScoreUpColor : ScoreDownColor;
@@ -692,9 +706,7 @@ public class Requests : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        if (font == null)
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Segoe UI", "Liberation Sans" }, 24);
+        Font font = LoadHudFont();
 
         // The inventory panel in KitchenHUD sits at the top-left (y -20 to -290), so these go below it.
         announcementPanel = CreatePanel("New Order Panel", transform, new Color(0.45f, 0.18f, 0.08f, 0.94f));
@@ -708,6 +720,47 @@ public class Requests : MonoBehaviour
         ordersText = CreateText("Current Orders Text", ordersPanel.transform, font, 24, TextAnchor.UpperLeft, new Color(1f, 0.8f, 0.3f));
         ordersText.supportRichText = true; // needed for the red <color> timer text
         SetStretch(ordersText.rectTransform, 22f, 22f, 16f, 18f);
+    }
+
+    // HUD font: the AlteHaasGrotesk .ttf (UI Text can't use the TextMeshPro "SDF" asset).
+    // For builds, put the .ttf in Assets/Resources/Fonts/. In the Editor it is also found anywhere in Assets.
+    private const string HudFontName = "AlteHaasGrotesk";
+
+    private static Font LoadHudFont()
+    {
+        Font font = null;
+        foreach (Font candidate in Resources.LoadAll<Font>("Fonts"))
+        {
+            if (candidate.name.Contains(HudFontName) && !candidate.name.Contains("Bold"))
+            {
+                font = candidate;
+                break;
+            }
+        }
+
+#if UNITY_EDITOR
+        if (font == null)
+        {
+            foreach (string guid in UnityEditor.AssetDatabase.FindAssets($"{HudFontName} t:Font"))
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                if (path.Contains("Bold"))
+                    continue;
+
+                font = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>(path);
+                if (font != null)
+                    break;
+            }
+        }
+#endif
+
+        if (font == null)
+        {
+            Debug.LogWarning($"HUD font '{HudFontName}' (.ttf) not found. Put it in Assets/Resources/Fonts/. Using the default font.");
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        return font;
     }
 
     private static GameObject CreatePanel(string name, Transform parent, Color color)

@@ -29,7 +29,7 @@ public class KitchenHUD : MonoBehaviour
         if (inventory == null || interactor == null)
             return;
 
-        inventoryText.text = $"INVENTORY  {inventory.Items.Count}/{inventory.MaxItems}\n" + inventory.InventoryListText();
+        inventoryText.text = $"<size=32><color=#FF7A59><b>INVENTORY</b></color></size>  <size=32><b>{inventory.Items.Count}/{inventory.MaxItems}</b></size>\n" + inventory.InventoryListText();
         rollsText.text = $"ROLLS MADE: {inventory.CompletedRolls}";
         string craftable = inventory.GetCraftableRollName();
         statusText.text = string.IsNullOrEmpty(craftable)
@@ -55,9 +55,7 @@ public class KitchenHUD : MonoBehaviour
 
         gameObject.AddComponent<GraphicRaycaster>();
 
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        if (font == null)
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Segoe UI", "Liberation Sans" }, 24);
+        Font font = LoadHudFont();
 
         GameObject inventoryPanel = CreatePanel("Inventory Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
         SetRect(inventoryPanel.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -20f), new Vector2(420f, 270f), new Vector2(0f, 1f));
@@ -78,15 +76,15 @@ public class KitchenHUD : MonoBehaviour
         SetRect(rollsText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(22f, 14f), new Vector2(-44f, 42f), new Vector2(0f, 0f));
 
         GameObject recipePanel = CreatePanel("Recipe Panel", transform, new Color(0.04f, 0.05f, 0.06f, 0.90f));
-        SetRect(recipePanel.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -20f), new Vector2(630f, 310f), new Vector2(1f, 1f));
+        SetRect(recipePanel.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -20f), new Vector2(700f, 340f), new Vector2(1f, 1f));
         Text recipe = CreateText("Recipe Text", recipePanel.transform, font, 24, TextAnchor.UpperLeft, Color.white);
         recipe.text =
-            "RECIPES\n\n" +
-            "SALMON ROLL\n" +
+            "<size=32><color=#FF7A59><b>RECIPES</b></color></size>\n\n" +
+            "<b>SALMON ROLL:</b>\n" +
             "Chopped salmon + seaweed + cooked rice\n\n" +
-            "TUNA ROLL\n" +
+            "<b>TUNA ROLL:</b>\n" +
             "Chopped tuna + seaweed + cooked rice\n\n" +
-            "SHRIMP ROLL\n" +
+            "<b>SHRIMP ROLL:</b>\n" +
             "Chopped shrimp + avocado + cucumber + cooked rice";
         SetStretch(recipe.rectTransform, 22f, 22f, 22f, 22f);
 
@@ -99,6 +97,47 @@ public class KitchenHUD : MonoBehaviour
         SetRect(promptPanel.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(620f, 58f), new Vector2(0.5f, 0f));
         promptText = CreateText("Prompt Text", promptPanel.transform, font, 24, TextAnchor.MiddleCenter, Color.white);
         SetStretch(promptText.rectTransform, 14f, 14f, 6f, 6f);
+    }
+
+    // HUD font: the AlteHaasGrotesk .ttf (UI Text can't use the TextMeshPro "SDF" asset).
+    // For builds, put the .ttf in Assets/Resources/Fonts/. In the Editor it is also found anywhere in Assets.
+    private const string HudFontName = "AlteHaasGrotesk";
+
+    private static Font LoadHudFont()
+    {
+        Font font = null;
+        foreach (Font candidate in Resources.LoadAll<Font>("Fonts"))
+        {
+            if (candidate.name.Contains(HudFontName) && !candidate.name.Contains("Bold"))
+            {
+                font = candidate;
+                break;
+            }
+        }
+
+#if UNITY_EDITOR
+        if (font == null)
+        {
+            foreach (string guid in UnityEditor.AssetDatabase.FindAssets($"{HudFontName} t:Font"))
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                if (path.Contains("Bold"))
+                    continue;
+
+                font = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>(path);
+                if (font != null)
+                    break;
+            }
+        }
+#endif
+
+        if (font == null)
+        {
+            Debug.LogWarning($"HUD font '{HudFontName}' (.ttf) not found. Put it in Assets/Resources/Fonts/. Using the default font.");
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        return font;
     }
 
     private static GameObject CreatePanel(string name, Transform parent, Color color)
